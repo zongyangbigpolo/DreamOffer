@@ -517,6 +517,106 @@ textarea:focus {
   align-items: start;
 }
 
+.apply-layout {
+  display: grid;
+  grid-template-columns: 430px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.message-compose,
+.pipeline-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.apply-job-card {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.72)),
+    radial-gradient(circle at top right, rgba(124, 58, 237, 0.1), transparent 16rem);
+  padding: 16px;
+}
+
+.apply-job-card strong {
+  font-size: 20px;
+}
+
+.apply-job-card span,
+.apply-job-card small,
+.compliance-note {
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.compliance-note {
+  margin: 0;
+  border-radius: 16px;
+  background: rgba(217, 119, 6, 0.08);
+  padding: 12px;
+  font-size: 13px;
+}
+
+.pipeline-list {
+  display: grid;
+  max-height: 680px;
+  overflow: auto;
+  gap: 12px;
+  padding-right: 4px;
+}
+
+.pipeline-item {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.74);
+  padding: 15px;
+}
+
+.pipeline-head {
+  display: grid;
+  grid-template-columns: 1fr 150px;
+  gap: 14px;
+  align-items: start;
+}
+
+.pipeline-head strong,
+.pipeline-head span {
+  display: block;
+}
+
+.pipeline-head strong {
+  font-size: 17px;
+}
+
+.pipeline-head span {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pipeline-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.pipeline-actions small {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.optimize-roadmap .roadmap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
 .left-column {
   display: grid;
   gap: 18px;
@@ -879,7 +979,12 @@ details label {
   .app-frame,
   .search-layout,
   .resume-layout,
+  .apply-layout,
   .setup-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .optimize-roadmap .roadmap-grid {
     grid-template-columns: 1fr;
   }
 
@@ -903,6 +1008,8 @@ details label {
   .app-nav,
   .page-hero,
   .left-column,
+  .apply-layout,
+  .optimize-roadmap,
   .preview-header {
     display: none !important;
   }

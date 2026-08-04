@@ -21,14 +21,31 @@ import type {
   SearchForm
 } from "./types";
 
-type PageId = "setup" | "search" | "resume";
+type PageId = "setup" | "search" | "resume" | "apply";
 type TemplateId = "engineer" | "split" | "business" | "hr";
+type ApplicationStatus = "准备投递" | "已打开BOSS" | "已投递" | "已沟通" | "跟进中" | "面试中" | "已结束" | "已拿Offer";
 
 const pages: Array<{ id: PageId; title: string; subtitle: string; icon: string }> = [
   { id: "setup", title: "环境准备", subtitle: "安装依赖 / 登录 BOSS / 配置 AI", icon: "01" },
   { id: "search", title: "搜索职位", subtitle: "抓取岗位列表和典型 JD", icon: "02" },
-  { id: "resume", title: "更新简历", subtitle: "结合 JD 与模板生成 PDF", icon: "03" }
+  { id: "resume", title: "更新简历", subtitle: "结合 JD 与模板生成 PDF", icon: "03" },
+  { id: "apply", title: "投递沟通", subtitle: "打开岗位 / 复制话术 / 跟进记录", icon: "04" }
 ];
+
+const applicationStatuses: ApplicationStatus[] = ["准备投递", "已打开BOSS", "已投递", "已沟通", "跟进中", "面试中", "已结束", "已拿Offer"];
+
+interface ApplicationRecord {
+  id: string;
+  jobTitle: string;
+  company: string;
+  salary: string;
+  location: string;
+  jobLink: string;
+  status: ApplicationStatus;
+  message: string;
+  note: string;
+  updatedAt: string;
+}
 
 const templates: Array<{ id: TemplateId; name: string; description: string; accent: string }> = [
   { id: "engineer", name: "程序员上下结构", description: "适合技术岗、系统软件、AI 工程化", accent: "#155e75" },
@@ -163,6 +180,7 @@ function App() {
   const [matchReport, setMatchReport] = useState<Partial<MatchReport> | null>(null);
   const [interviewPrep, setInterviewPrep] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [applications, setApplications] = useState<ApplicationRecord[]>(() => loadJson("dreamoffer.applications", []));
   const [message, setMessage] = useState("欢迎使用 DreamOffer。先完成环境准备，然后搜索职位。");
   const [busy, setBusy] = useState(false);
 
@@ -184,6 +202,7 @@ function App() {
   useEffect(() => saveJson("dreamoffer.aiConfig", aiConfig), [aiConfig]);
   useEffect(() => saveJson("dreamoffer.template", templateId), [templateId]);
   useEffect(() => saveJson("dreamoffer.accent", accent), [accent]);
+  useEffect(() => saveJson("dreamoffer.applications", applications), [applications]);
 
   const cityNames = useMemo(() => (config?.cities || []).slice(0, 800), [config]);
   const selectedJob = result?.jobs[selectedJobIndex] || null;
@@ -275,6 +294,58 @@ function App() {
     setMatchReport(optimized.matchReport || null);
     setInterviewPrep(optimized.interviewPrep || []);
     setWarnings(optimized.warnings || []);
+  }
+
+  function upsertApplication(status: ApplicationStatus = "准备投递") {
+    if (!selectedJobPayload) {
+    setMessage("请先选择一个岗位，再创建投递记录。");
+    return null;
+    }
+    const record = buildApplicationRecord(selectedJobPayload, resume, status);
+    setApplications((current) => {
+    const index = current.findIndex((item) => item.id === record.id);
+    if (index < 0) return [record, ...current];
+    return current.map((item, itemIndex) => (
+      itemIndex === index
+        ? { ...item, ...record, note: item.note, status, updatedAt: new Date().toISOString() }
+        : item
+    ));
+    });
+    return record;
+  }
+
+  function updateApplication(id: string, patch: Partial<ApplicationRecord>) {
+    setApplications((current) =>
+    current.map((item) =>
+      item.id === id ? { ...item, ...patch, updatedAt: new Date().toISOString() } : item
+    )
+    );
+  }
+
+  function removeApplication(id: string) {
+    setApplications((current) => current.filter((item) => item.id !== id));
+  }
+
+  function openSelectedJob() {
+    const record = upsertApplication("已打开BOSS");
+    const link = normalizeJobLink(record?.jobLink || stringValue(selectedJobPayload?.job_link));
+    if (!link) {
+    setMessage("当前岗位没有可打开的 job_link。可以在 BOSS 手动搜索该职位。");
+    return;
+    }
+    window.open(link, "_blank", "noopener,noreferrer");
+    setMessage("已打开岗位页面。请在 BOSS 页面手动投递/沟通，DreamOffer 只负责辅助记录。");
+  }
+
+  async function copyHrMessage(text?: string) {
+    const messageToCopy = text || buildHrMessage(resume, selectedJobPayload);
+    if (!messageToCopy) {
+    setMessage("请先选择岗位，才能生成沟通话术。");
+    return;
+    }
+    await navigator.clipboard.writeText(messageToCopy);
+    upsertApplication("准备投递");
+    setMessage("沟通话术已复制。请在 BOSS 聊天窗口手动粘贴发送。");
   }
 
   function setFilter(key: string, value: string) {
@@ -381,6 +452,25 @@ function App() {
             warnings={warnings}
             onGoSearch={() => setActivePage("search")}
             onOptimize={handleOptimizeResume}
+            onGoApply={() => setActivePage("apply")}
+          />
+        )}
+
+        {activePage === "apply" && (
+          <ApplyPage
+            applications={applications}
+            resume={resume}
+            selectedJob={selectedJob}
+            selectedJobPayload={selectedJobPayload}
+            onCopyMessage={copyHrMessage}
+            onOpenJob={openSelectedJob}
+            onRemoveApplication={removeApplication}
+            onSaveApplication={() => {
+              upsertApplication("准备投递");
+              setMessage("已保存投递记录。");
+            }}
+            onUpdateApplication={updateApplication}
+            onGoSearch={() => setActivePage("search")}
           />
         )}
       </section>
@@ -659,7 +749,8 @@ function ResumePage({
   updateSkills,
   warnings,
   onGoSearch,
-  onOptimize
+  onOptimize,
+  onGoApply
 }: {
   accent: string;
   busy: boolean;
@@ -678,6 +769,7 @@ function ResumePage({
   warnings: string[];
   onGoSearch: () => void;
   onOptimize: () => void;
+  onGoApply: () => void;
 }) {
   return (
     <div className="page-stack">
@@ -701,6 +793,9 @@ function ResumePage({
                 <pre>{formatJobDetail(selectedJobPayload)}</pre>
                 <button className="primary full" disabled={busy} onClick={onOptimize} type="button">
                   根据所选 JD AI 润色
+                </button>
+                <button className="full" onClick={onGoApply} type="button">
+                  去投递沟通页
                 </button>
               </>
             ) : (
@@ -809,6 +904,143 @@ function ResumePage({
   );
 }
 
+function ApplyPage({
+  applications,
+  resume,
+  selectedJob,
+  selectedJobPayload,
+  onCopyMessage,
+  onGoSearch,
+  onOpenJob,
+  onRemoveApplication,
+  onSaveApplication,
+  onUpdateApplication
+}: {
+  applications: ApplicationRecord[];
+  resume: ResumeData;
+  selectedJob: JobRecord | null;
+  selectedJobPayload: Record<string, unknown> | null;
+  onCopyMessage: (text?: string) => void;
+  onGoSearch: () => void;
+  onOpenJob: () => void;
+  onRemoveApplication: (id: string) => void;
+  onSaveApplication: () => void;
+  onUpdateApplication: (id: string, patch: Partial<ApplicationRecord>) => void;
+}) {
+  const draftMessage = buildHrMessage(resume, selectedJobPayload);
+
+  return (
+    <div className="page-stack">
+      <PageHero
+        eyebrow="STEP 04"
+        title="投递简历和 HR 沟通辅助"
+        description="这里不做自动批量投递，也不会自动发消息。它会帮你打开岗位页、生成给 HR 的第一句话、复制话术，并在本地记录投递状态。"
+      />
+
+      <section className="apply-layout">
+        <section className="panel message-compose">
+          <div className="panel-title">
+            <span>Manual Delivery</span>
+            <h2>当前岗位投递卡片</h2>
+          </div>
+          {selectedJobPayload ? (
+            <>
+              <div className="apply-job-card">
+                <strong>{selectedJob?.title || stringValue(selectedJobPayload.title) || "目标岗位"}</strong>
+                <span>{selectedJob?.salary || stringValue(selectedJobPayload.salary) || "-"} · {selectedJob?.location || stringValue(selectedJobPayload.location) || "-"}</span>
+                <small>{selectedJob?.boss_name || selectedJob?.company || stringValue(selectedJobPayload.company) || "未知公司"}</small>
+              </div>
+              <label>
+                给 HR 的沟通话术
+                <textarea readOnly rows={8} value={draftMessage} />
+              </label>
+              <div className="action-row">
+                <button className="primary" onClick={() => onCopyMessage(draftMessage)} type="button">复制沟通话术</button>
+                <button onClick={onOpenJob} type="button">打开 BOSS 岗位页</button>
+                <button onClick={onSaveApplication} type="button">保存投递记录</button>
+              </div>
+              <p className="compliance-note">
+                建议流程：打开岗位页 → 手动确认岗位仍在招聘 → 手动投递简历 → 粘贴话术沟通 → 回到这里更新状态。
+              </p>
+            </>
+          ) : (
+            <EmptyState title="还没有目标岗位" description="请先搜索职位并选择一个 JD，再进入投递沟通。">
+              <button onClick={onGoSearch} type="button">去搜索职位</button>
+            </EmptyState>
+          )}
+        </section>
+
+        <section className="panel pipeline-panel">
+          <div className="panel-title">
+            <span>Pipeline</span>
+            <h2>本地投递跟进</h2>
+          </div>
+          {applications.length === 0 ? (
+            <EmptyState title="还没有投递记录" description="保存投递记录后，你可以在这里维护状态、备注和后续跟进。" />
+          ) : (
+            <div className="pipeline-list">
+              {applications.map((item) => (
+                <article className="pipeline-item" key={item.id}>
+                  <div className="pipeline-head">
+                    <div>
+                      <strong>{item.jobTitle}</strong>
+                      <span>{item.company} · {item.salary} · {item.location}</span>
+                    </div>
+                    <select
+                      value={item.status}
+                      onChange={(event) => onUpdateApplication(item.id, { status: event.target.value as ApplicationStatus })}
+                    >
+                      {applicationStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                    </select>
+                  </div>
+                  <label>
+                    沟通话术
+                    <textarea
+                      rows={4}
+                      value={item.message}
+                      onChange={(event) => onUpdateApplication(item.id, { message: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    跟进备注
+                    <textarea
+                      rows={3}
+                      value={item.note}
+                      onChange={(event) => onUpdateApplication(item.id, { note: event.target.value })}
+                      placeholder="例如：已投递，HR 让周五下午电话沟通；下次跟进时间..."
+                    />
+                  </label>
+                  <div className="pipeline-actions">
+                    <button onClick={() => onCopyMessage(item.message)} type="button">复制话术</button>
+                    {item.jobLink && <button onClick={() => window.open(normalizeJobLink(item.jobLink), "_blank", "noopener,noreferrer")} type="button">打开岗位</button>}
+                    <button onClick={() => onRemoveApplication(item.id)} type="button">删除</button>
+                    <small>更新：{new Date(item.updatedAt).toLocaleString()}</small>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </section>
+
+      <section className="panel optimize-roadmap">
+        <div className="panel-title">
+          <span>Next Improvements</span>
+          <h2>后续还可以继续优化</h2>
+        </div>
+        <div className="roadmap-grid">
+          <RequirementCard title="岗位匹配看板" status="建议" description="按技能匹配度、薪资、距离、公司规模给岗位排序。" />
+          <RequirementCard title="多版本简历库" status="建议" description="针对 C++、AI、客户端、外贸等方向保存多份简历。" />
+          <RequirementCard title="面试准备包" status="建议" description="根据 JD 自动生成面试题、项目追问和反问 HR 的问题。" />
+          <RequirementCard title="跟进提醒" status="建议" description="本地提醒 24/48/72 小时后是否需要再次沟通。" />
+          <RequirementCard title="聊天草稿优化" status="合规" description="只生成草稿并复制，由用户手动发送，避免自动骚扰。" />
+          <RequirementCard title="数据导出" status="建议" description="投递记录导出 CSV，方便复盘不同渠道转化率。" />
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function PageHero({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {
   return (
     <header className="page-hero">
@@ -858,6 +1090,52 @@ function ReportList({ title, items }: { title: string; items: string[] }) {
       <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
     </div>
   );
+}
+
+function buildApplicationRecord(job: Record<string, unknown>, resume: ResumeData, status: ApplicationStatus): ApplicationRecord {
+  const jobTitle = stringValue(job.title || job.jobName || job.positionName) || "目标岗位";
+  const company = stringValue(job.company || job.boss_name || job.brandName) || "未知公司";
+  const salary = stringValue(job.salary || job.salaryDesc) || "-";
+  const location = stringValue(job.location || job.cityName || job.areaDistrict) || "-";
+  const jobLink = stringValue(job.job_link || job.url || job.link);
+  const id = stringValue(job.job_id || job.encryptJobId || jobLink || `${company}-${jobTitle}`);
+
+  return {
+    id,
+    jobTitle,
+    company,
+    salary,
+    location,
+    jobLink,
+    status,
+    message: buildHrMessage(resume, job),
+    note: "",
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function buildHrMessage(resume: ResumeData, job: Record<string, unknown> | null): string {
+  if (!job) return "";
+  const jobTitle = stringValue(job.title || job.jobName || job.positionName) || "这个岗位";
+  const company = stringValue(job.company || job.boss_name || job.brandName);
+  const skillText = resume.skills.slice(0, 5).join("、");
+  const companyPrefix = company && company !== "未知公司" ? `贵司「${company}」` : "贵司";
+
+  return [
+    `您好，我对${companyPrefix}的「${jobTitle}」岗位很感兴趣。`,
+    `我的求职方向是「${resume.profile.role}」，主要经验包括${resume.profile.summary}`,
+    skillText ? `我熟悉 ${skillText}，已根据该岗位 JD 准备了针对版简历。` : "我已根据该岗位 JD 准备了针对版简历。",
+    "想了解下岗位目前是否还在招聘，方便的话希望进一步沟通，谢谢！"
+  ].join("");
+}
+
+function normalizeJobLink(link: string): string {
+  const raw = link.trim();
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (raw.startsWith("//")) return `https:${raw}`;
+  if (raw.startsWith("/")) return `https://www.zhipin.com${raw}`;
+  return raw;
 }
 
 function filterLabel(key: string): string {
