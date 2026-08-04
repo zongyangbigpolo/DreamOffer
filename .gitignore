@@ -1,6 +1,10 @@
 .DS_Store
 node_modules/
 dist/
+src-tauri/target/
+src-tauri/gen/
+__pycache__/
+scripts/__pycache__/
 .env
 .env.*
 *.log

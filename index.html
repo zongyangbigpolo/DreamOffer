@@ -5,109 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="DreamOffer is an original resume editor with Chinese resume templates, live preview, autosave, and browser PDF export."
+      content="DreamOffer is a local-first AI job war room for BOSS job search, JD analysis, resume optimization, and PDF export."
     />
-    <title>DreamOffer - 简历编辑器</title>
-    <link rel="stylesheet" href="./styles.css" />
+    <title>DreamOffer - 本地化 AI 求职作战台</title>
   </head>
   <body>
-    <div class="app-shell">
-      <header class="hero">
-        <nav class="topbar" aria-label="主导航">
-          <a class="brand" href="./" aria-label="DreamOffer 首页">
-            <span class="brand-mark">D</span>
-            <span>DreamOffer</span>
-          </a>
-          <div class="topbar-actions">
-            <button class="ghost-button" id="resetButton" type="button">恢复模板</button>
-            <button class="primary-button" id="printButton" type="button">导出 PDF</button>
-          </div>
-        </nav>
-
-        <section class="hero-content">
-          <p class="eyebrow">Resume Builder for Chinese Job Seekers</p>
-          <h1>用更快的方式做一份能拿 Offer 的中文简历。</h1>
-          <p class="hero-copy">
-            DreamOffer 是一个原创的轻量简历编辑器，内置程序员、外贸业务员、人事行政等中文简历版式，
-            支持实时编辑、浏览器本地保存、主题切换和打印导出 PDF。
-          </p>
-          <div class="hero-stats" aria-label="产品特性">
-            <span>实时预览</span>
-            <span>本地保存</span>
-            <span>中文模板</span>
-            <span>一键打印</span>
-          </div>
-        </section>
-      </header>
-
-      <main class="workspace">
-        <aside class="panel template-panel" aria-label="模板选择">
-          <div class="panel-heading">
-            <p class="eyebrow">Templates</p>
-            <h2>选择模板</h2>
-          </div>
-          <div class="template-list" id="templateList"></div>
-        </aside>
-
-        <section class="panel editor-panel" aria-label="简历编辑器">
-          <div class="panel-heading">
-            <p class="eyebrow">Editor</p>
-            <h2>编辑内容</h2>
-          </div>
-          <label class="field">
-            <span>姓名</span>
-            <input id="nameInput" type="text" autocomplete="name" />
-          </label>
-          <label class="field">
-            <span>目标岗位</span>
-            <input id="roleInput" type="text" autocomplete="organization-title" />
-          </label>
-          <label class="field">
-            <span>联系电话</span>
-            <input id="phoneInput" type="text" autocomplete="tel" />
-          </label>
-          <label class="field">
-            <span>邮箱</span>
-            <input id="emailInput" type="email" autocomplete="email" />
-          </label>
-          <label class="field">
-            <span>个人简介</span>
-            <textarea id="summaryInput" rows="5"></textarea>
-          </label>
-
-          <div class="section-box">
-            <div class="section-title-row">
-              <h3>主题色</h3>
-              <span>即时应用到预览</span>
-            </div>
-            <div class="swatches" id="themeSwatches"></div>
-          </div>
-
-          <div class="section-box">
-            <div class="section-title-row">
-              <h3>使用提示</h3>
-            </div>
-            <ul class="tips">
-              <li>右侧预览区文本可直接点击编辑。</li>
-              <li>修改会自动保存在当前浏览器，不上传服务器。</li>
-              <li>导出 PDF 使用浏览器打印，建议纸张选择 A4。</li>
-            </ul>
-          </div>
-        </section>
-
-        <section class="preview-wrap" aria-label="简历预览">
-          <div class="preview-toolbar">
-            <div>
-              <p class="eyebrow">Preview</p>
-              <h2 id="activeTemplateName">简历预览</h2>
-            </div>
-            <span class="autosave-state" id="autosaveState">已保存到本地</span>
-          </div>
-          <article class="resume-stage" id="resumeStage" contenteditable="true" spellcheck="false"></article>
-        </section>
-      </main>
-    </div>
-
-    <script type="module" src="./src/app.js"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

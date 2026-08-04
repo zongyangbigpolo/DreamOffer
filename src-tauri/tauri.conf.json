@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DreamOffer",
+  "version": "0.2.0",
+  "identifier": "com.dreamoffer.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev:ui",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build:ui",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "DreamOffer - 本地化 AI 求职作战台",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 1180,
+        "minHeight": 760
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dmg", "msi"],
+    "resources": ["../scripts", "../data", "../requirements.txt"],
+    "copyright": "Copyright © 2026 DreamOffer contributors",
+    "category": "Productivity",
+    "shortDescription": "Local-first AI job war room",
+    "longDescription": "DreamOffer runs BOSS job search locally through the user's own Chrome login session, analyzes JD data, and uses user-configured AI models to tailor resumes without uploading BOSS cookies."
+  }
+}

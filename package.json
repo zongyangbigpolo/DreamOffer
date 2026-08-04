@@ -1,0 +1,27 @@
+{
+  "name": "dreamoffer",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Local-first AI job war room for BOSS job search, JD analysis, resume optimization, and PDF export.",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "dev:ui": "vite --host 127.0.0.1 --port 1420",
+    "build:ui": "tsc && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 1420"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^6.0.3",
+    "typescript": "^5.9.3",
+    "vite": "^8.1.4"
+  }
+}
