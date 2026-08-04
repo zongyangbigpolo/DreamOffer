@@ -21,6 +21,22 @@ import type {
   SearchForm
 } from "./types";
 
+type PageId = "setup" | "search" | "resume";
+type TemplateId = "engineer" | "split" | "business" | "hr";
+
+const pages: Array<{ id: PageId; title: string; subtitle: string; icon: string }> = [
+  { id: "setup", title: "环境准备", subtitle: "安装依赖 / 登录 BOSS / 配置 AI", icon: "01" },
+  { id: "search", title: "搜索职位", subtitle: "抓取岗位列表和典型 JD", icon: "02" },
+  { id: "resume", title: "更新简历", subtitle: "结合 JD 与模板生成 PDF", icon: "03" }
+];
+
+const templates: Array<{ id: TemplateId; name: string; description: string; accent: string }> = [
+  { id: "engineer", name: "程序员上下结构", description: "适合技术岗、系统软件、AI 工程化", accent: "#155e75" },
+  { id: "split", name: "左右分栏通用", description: "侧边栏突出技能和联系方式", accent: "#1f3a5f" },
+  { id: "business", name: "外贸/运营暖色", description: "适合外贸、运营、销售支持", accent: "#b45309" },
+  { id: "hr", name: "人事行政稳重", description: "适合行政、人事、综合支持岗位", accent: "#7f5539" }
+];
+
 const emptySearchForm: SearchForm = {
   keyword: "AI Agent",
   city: "上海",
@@ -91,15 +107,6 @@ const defaultAiConfig: AiConfig = {
   temperature: 0.2
 };
 
-const templates = [
-  { id: "engineer", name: "程序员上下结构", accent: "#155e75" },
-  { id: "split", name: "左右分栏通用", accent: "#1f3a5f" },
-  { id: "business", name: "外贸/运营暖色", accent: "#b45309" },
-  { id: "hr", name: "人事行政稳重", accent: "#7f5539" }
-] as const;
-
-type TemplateId = (typeof templates)[number]["id"];
-
 function loadJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -122,9 +129,7 @@ function stringValue(value: unknown): string {
 }
 
 function listValue(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value.map(stringValue).filter(Boolean);
-  }
+  if (Array.isArray(value)) return value.map(stringValue).filter(Boolean);
   if (typeof value === "string") {
     return value
       .split(/[,，、|｜\n]/)
@@ -139,7 +144,13 @@ function statusText(value?: boolean): string {
   return value ? "正常" : "需要处理";
 }
 
+function statusTone(value?: boolean): "idle" | "ok" | "warn" {
+  if (value === undefined) return "idle";
+  return value ? "ok" : "warn";
+}
+
 function App() {
+  const [activePage, setActivePage] = useState<PageId>("setup");
   const [config, setConfig] = useState<DesktopConfig | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [form, setForm] = useState<SearchForm>(emptySearchForm);
@@ -152,7 +163,7 @@ function App() {
   const [matchReport, setMatchReport] = useState<Partial<MatchReport> | null>(null);
   const [interviewPrep, setInterviewPrep] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [message, setMessage] = useState("正在加载 DreamOffer 桌面配置...");
+  const [message, setMessage] = useState("欢迎使用 DreamOffer。先完成环境准备，然后搜索职位。");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -164,7 +175,7 @@ function App() {
           city: nextConfig.defaultCity,
           cdpPort: nextConfig.defaultCdpPort
         }));
-        setMessage("配置已加载。先安装/检查依赖，再启动 BOSS 专用 Chrome 登录。");
+        setMessage("配置已加载。请按第一页指引安装依赖、登录 BOSS、配置 AI。");
       })
       .catch((error: Error) => setMessage(error.message));
   }, []);
@@ -177,9 +188,8 @@ function App() {
   const cityNames = useMemo(() => (config?.cities || []).slice(0, 800), [config]);
   const selectedJob = result?.jobs[selectedJobIndex] || null;
   const selectedDetail = selectedJob ? findDetailForJob(selectedJob, result?.details || []) : null;
-  const selectedJobPayload = selectedJob
-    ? mergeJobAndDetail(selectedJob, selectedDetail)
-    : null;
+  const selectedJobPayload = selectedJob ? mergeJobAndDetail(selectedJob, selectedDetail) : null;
+  const activeTemplate = templates.find((template) => template.id === templateId) || templates[0];
 
   async function withBusy(label: string, task: () => Promise<void>) {
     setBusy(true);
@@ -191,16 +201,6 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }
-
-  function setFilter(key: string, value: string) {
-    setForm((current) => ({
-      ...current,
-      filters: {
-        ...current.filters,
-        [key]: value
-      }
-    }));
   }
 
   async function handleInstallDependencies() {
@@ -221,7 +221,7 @@ function App() {
   async function handleStartChrome() {
     await withBusy("正在启动 BOSS 专用 Chrome，请在弹出的浏览器里登录 zhipin.com。", async () => {
       await startChrome(form.cdpPort);
-      setMessage("Chrome 已启动。登录完成后点击“检查登录”。");
+      setMessage("Chrome 已启动。登录完成后回到第一页点击“检查 BOSS 登录”。");
     });
   }
 
@@ -241,13 +241,14 @@ function App() {
       });
       setResult(nextResult);
       setSelectedJobIndex(0);
-      setMessage(`抓取完成：${nextResult.total} 个职位，结果已保存到 ${nextResult.outputPath}`);
+      setActivePage("resume");
+      setMessage(`抓取完成：${nextResult.total} 个职位。已自动切到“更新简历”页。`);
     });
   }
 
   async function handleOptimizeResume() {
     if (!selectedJobPayload) {
-      setMessage("请先选择一个岗位。");
+      setMessage("请先在第二页搜索并选择一个岗位。");
       return;
     }
     await withBusy("AI 正在根据所选 JD 优化简历，严禁虚构经历规则已写入提示词。", async () => {
@@ -257,38 +258,31 @@ function App() {
         marketSummary: result?.report?.summaryText || "",
         aiConfig
       });
-      if (!response.optimized) {
-        throw new Error("AI 没有返回 optimized 简历 JSON。");
-      }
+      if (!response.optimized) throw new Error("AI 没有返回 optimized 简历 JSON。");
       applyOptimizedResume(response.optimized);
-      setMessage("AI 简历优化完成，已更新预览和编辑区。");
+      setMessage("AI 简历优化完成。请检查内容真实性后再导出 PDF。");
     });
   }
 
   function applyOptimizedResume(optimized: OptimizedResume) {
     setResume((current) => ({
       ...current,
-      profile: {
-        ...current.profile,
-        ...optimized.profile
-      },
+      profile: { ...current.profile, ...optimized.profile },
       skills: optimized.skills?.length ? optimized.skills : current.skills,
       experiences: normalizeExperiences(optimized.experiences, current.experiences),
-      projects: normalizeProjects(optimized.projects, current.projects),
+      projects: normalizeProjects(optimized.projects, current.projects)
     }));
     setMatchReport(optimized.matchReport || null);
     setInterviewPrep(optimized.interviewPrep || []);
     setWarnings(optimized.warnings || []);
   }
 
+  function setFilter(key: string, value: string) {
+    setForm((current) => ({ ...current, filters: { ...current.filters, [key]: value } }));
+  }
+
   function updateProfile<K extends keyof ResumeData["profile"]>(key: K, value: ResumeData["profile"][K]) {
-    setResume((current) => ({
-      ...current,
-      profile: {
-        ...current.profile,
-        [key]: value
-      }
-    }));
+    setResume((current) => ({ ...current, profile: { ...current.profile, [key]: value } }));
   }
 
   function updateExperience(index: number, next: ResumeExperience) {
@@ -299,53 +293,170 @@ function App() {
   }
 
   function updateSkills(value: string) {
-    setResume((current) => ({
-      ...current,
-      skills: listValue(value)
-    }));
+    setResume((current) => ({ ...current, skills: listValue(value) }));
   }
 
-  const activeTemplate = templates.find((template) => template.id === templateId) || templates[0];
-
   return (
-    <main className="app-shell">
-      <aside className="sidebar">
-        <div className="brand-card">
-          <div className="brand-mark">D</div>
-          <p className="eyebrow">DreamOffer Desktop</p>
-          <h1>本地化 AI 求职作战台</h1>
-          <p className="muted">
-            本机登录 BOSS、本机抓取 JD、用户自配 AI 润色简历。Cookie 不上传，简历默认保存在本机。
-          </p>
+    <main className="app-frame">
+      <aside className="app-nav">
+        <div className="nav-brand">
+          <div className="brand-logo">D</div>
+          <div>
+            <strong>DreamOffer</strong>
+            <span>本地化 AI 求职作战台</span>
+          </div>
         </div>
 
-        <section className="card">
-          <h2>1. 环境与登录</h2>
-          <dl className="status-grid">
-            <div><dt>Python 依赖</dt><dd>{statusText(health?.dependenciesOk)}</dd></div>
-            <div><dt>Chrome</dt><dd>{statusText(health?.chromeExists)}</dd></div>
-            <div><dt>CDP</dt><dd>{statusText(health?.cdpReady)}</dd></div>
-            <div><dt>BOSS 登录</dt><dd>{statusText(health?.loggedIn)}</dd></div>
-          </dl>
-          <div className="button-grid">
-            <button disabled={busy} onClick={handleInstallDependencies}>安装依赖</button>
-            <button disabled={busy} onClick={() => handleHealth(false)}>检查环境</button>
-            <button disabled={busy} onClick={handleStartChrome}>启动 Chrome</button>
-            <button disabled={busy} onClick={() => handleHealth(true)}>检查登录</button>
-          </div>
-          <p className="fine-print">
-            请遵守 BOSS 直聘用户协议。DreamOffer 不绕验证码、不上传 Cookie、不做自动批量打招呼。
-          </p>
-        </section>
+        <nav className="nav-menu" aria-label="DreamOffer 页面导航">
+          {pages.map((page) => (
+            <button
+              className={activePage === page.id ? "nav-item is-active" : "nav-item"}
+              key={page.id}
+              onClick={() => setActivePage(page.id)}
+              type="button"
+            >
+              <span className="nav-index">{page.icon}</span>
+              <span>
+                <strong>{page.title}</strong>
+                <small>{page.subtitle}</small>
+              </span>
+            </button>
+          ))}
+        </nav>
 
-        <section className="card">
-          <h2>2. AI 模型</h2>
+        <div className="nav-status">
+          <span className={busy ? "live-dot is-busy" : "live-dot"} />
+          <p>{message}</p>
+        </div>
+      </aside>
+
+      <section className="app-main">
+        {activePage === "setup" && (
+          <SetupPage
+            aiConfig={aiConfig}
+            busy={busy}
+            form={form}
+            health={health}
+            onAiConfigChange={setAiConfig}
+            onCheckEnv={() => handleHealth(false)}
+            onCheckLogin={() => handleHealth(true)}
+            onInstallDependencies={handleInstallDependencies}
+            onStartChrome={handleStartChrome}
+          />
+        )}
+
+        {activePage === "search" && (
+          <SearchPage
+            busy={busy}
+            cityNames={cityNames}
+            config={config}
+            form={form}
+            result={result}
+            selectedJobIndex={selectedJobIndex}
+            selectedJobPayload={selectedJobPayload}
+            setFilter={setFilter}
+            setForm={setForm}
+            setSelectedJobIndex={setSelectedJobIndex}
+            onSearch={handleSearch}
+            onGoResume={() => setActivePage("resume")}
+          />
+        )}
+
+        {activePage === "resume" && (
+          <ResumePage
+            accent={accent || activeTemplate.accent}
+            busy={busy}
+            interviewPrep={interviewPrep}
+            matchReport={matchReport}
+            resume={resume}
+            selectedJobPayload={selectedJobPayload}
+            selectedJob={selectedJob}
+            setAccent={setAccent}
+            setResume={setResume}
+            setTemplateId={setTemplateId}
+            templateId={templateId}
+            updateExperience={updateExperience}
+            updateProfile={updateProfile}
+            updateSkills={updateSkills}
+            warnings={warnings}
+            onGoSearch={() => setActivePage("search")}
+            onOptimize={handleOptimizeResume}
+          />
+        )}
+      </section>
+    </main>
+  );
+}
+
+function SetupPage({
+  aiConfig,
+  busy,
+  form,
+  health,
+  onAiConfigChange,
+  onCheckEnv,
+  onCheckLogin,
+  onInstallDependencies,
+  onStartChrome
+}: {
+  aiConfig: AiConfig;
+  busy: boolean;
+  form: SearchForm;
+  health: HealthStatus | null;
+  onAiConfigChange: (value: AiConfig) => void;
+  onCheckEnv: () => void;
+  onCheckLogin: () => void;
+  onInstallDependencies: () => void;
+  onStartChrome: () => void;
+}) {
+  return (
+    <div className="page-stack">
+      <PageHero
+        eyebrow="STEP 01"
+        title="先把本机环境准备好"
+        description="DreamOffer 是本地化工具：BOSS 登录、岗位抓取和简历生成都在你的电脑上完成。普通用户安装包只需要 Chrome、Python 和 AI Key；源码开发才需要 Node/Rust。"
+      />
+
+      <section className="setup-grid">
+        <RequirementCard title="Google Chrome" status="必须" description="用于打开 BOSS 专用登录窗口，Cookie 只保存在本机专用 Profile。" />
+        <RequirementCard title="Python 3.10+" status="必须" description="运行 BOSS/CDP bridge 与 AI 请求逻辑。安装包用户也需要本机 Python。" />
+        <RequirementCard title="requests / websocket-client" status="一键安装" description="点击下方“安装 Python 依赖”，会执行 requirements.txt。" />
+        <RequirementCard title="AI Key 或 Ollama" status="二选一" description="云模型用 OpenAI-compatible API；隐私优先可用本地 Ollama。" />
+        <RequirementCard title="Node.js / Rust" status="开发者需要" description="只有从源码运行 npm run dev / build 时才需要。" />
+        <RequirementCard title="BOSS 账号" status="用户自行登录" description="不保存密码，不上传 Cookie，不绕验证码，不自动打招呼。" />
+      </section>
+
+      <section className="panel setup-actions">
+        <div className="panel-title">
+          <span>环境检查</span>
+          <h2>按顺序点这几个按钮</h2>
+        </div>
+        <div className="status-cards">
+          <StatusCard title="Python 依赖" value={statusText(health?.dependenciesOk)} tone={statusTone(health?.dependenciesOk)} />
+          <StatusCard title="Chrome" value={statusText(health?.chromeExists)} tone={statusTone(health?.chromeExists)} />
+          <StatusCard title="CDP 端口" value={`${form.cdpPort} · ${statusText(health?.cdpReady)}`} tone={statusTone(health?.cdpReady)} />
+          <StatusCard title="BOSS 登录" value={statusText(health?.loggedIn)} tone={statusTone(health?.loggedIn)} />
+        </div>
+        <div className="action-row">
+          <button disabled={busy} onClick={onInstallDependencies} type="button">1. 安装 Python 依赖</button>
+          <button disabled={busy} onClick={onCheckEnv} type="button">2. 检查环境</button>
+          <button disabled={busy} onClick={onStartChrome} type="button">3. 启动 BOSS Chrome</button>
+          <button className="primary" disabled={busy} onClick={onCheckLogin} type="button">4. 检查 BOSS 登录</button>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-title">
+          <span>AI Provider</span>
+          <h2>配置简历润色模型</h2>
+        </div>
+        <div className="settings-form">
           <label>
             Provider
             <select
               value={aiConfig.provider}
               onChange={(event) =>
-                setAiConfig({ ...aiConfig, provider: event.target.value as AiConfig["provider"] })
+                onAiConfigChange({ ...aiConfig, provider: event.target.value as AiConfig["provider"] })
               }
             >
               <option value="openai-compatible">OpenAI Compatible</option>
@@ -356,7 +467,7 @@ function App() {
             Base URL
             <input
               value={aiConfig.baseUrl}
-              onChange={(event) => setAiConfig({ ...aiConfig, baseUrl: event.target.value })}
+              onChange={(event) => onAiConfigChange({ ...aiConfig, baseUrl: event.target.value })}
               placeholder="https://api.deepseek.com 或 http://127.0.0.1:11434"
             />
           </label>
@@ -364,8 +475,8 @@ function App() {
             Model
             <input
               value={aiConfig.model}
-              onChange={(event) => setAiConfig({ ...aiConfig, model: event.target.value })}
-              placeholder="deepseek-chat / qwen2.5"
+              onChange={(event) => onAiConfigChange({ ...aiConfig, model: event.target.value })}
+              placeholder="deepseek-chat / qwen2.5:7b"
             />
           </label>
           <label>
@@ -373,30 +484,58 @@ function App() {
             <input
               type="password"
               value={aiConfig.apiKey}
-              onChange={(event) => setAiConfig({ ...aiConfig, apiKey: event.target.value })}
-              placeholder="仅保存在本机 localStorage"
+              onChange={(event) => onAiConfigChange({ ...aiConfig, apiKey: event.target.value })}
+              placeholder="Ollama 可留空；云模型请填写 Key"
             />
           </label>
-        </section>
-      </aside>
-
-      <section className="content">
-        <div className="topbar">
-          <div>
-            <p className="eyebrow">Workflow</p>
-            <h2>岗位搜索 → JD 分析 → AI 简历润色 → PDF 导出</h2>
-          </div>
-          <span className="pill">{busy ? "运行中" : "本地优先"}</span>
         </div>
+      </section>
+    </div>
+  );
+}
 
-        <p className={`message ${busy ? "is-busy" : ""}`}>{message}</p>
+function SearchPage({
+  busy,
+  cityNames,
+  config,
+  form,
+  result,
+  selectedJobIndex,
+  selectedJobPayload,
+  setFilter,
+  setForm,
+  setSelectedJobIndex,
+  onSearch,
+  onGoResume
+}: {
+  busy: boolean;
+  cityNames: Array<{ name: string; code: string }>;
+  config: DesktopConfig | null;
+  form: SearchForm;
+  result: ScrapeResult | null;
+  selectedJobIndex: number;
+  selectedJobPayload: Record<string, unknown> | null;
+  setFilter: (key: string, value: string) => void;
+  setForm: (value: SearchForm) => void;
+  setSelectedJobIndex: (value: number) => void;
+  onSearch: (event: FormEvent<HTMLFormElement>) => void;
+  onGoResume: () => void;
+}) {
+  return (
+    <div className="page-stack">
+      <PageHero
+        eyebrow="STEP 02"
+        title="搜索职位，抓取典型 JD"
+        description="输入关键词、城市和筛选条件。DreamOffer 会复用你本机 BOSS 专用 Chrome 的登录态，本地抓取岗位列表与详情 JD。"
+      />
 
-        <section className="grid two">
-          <form className="card form-grid" onSubmit={handleSearch}>
-            <div className="section-heading">
-              <p className="eyebrow">BOSS Search</p>
-              <h2>3. 搜索典型职位</h2>
-            </div>
+      <section className="search-layout">
+        <form className="panel search-form" onSubmit={onSearch}>
+          <div className="panel-title">
+            <span>BOSS Search</span>
+            <h2>岗位搜索条件</h2>
+          </div>
+          <div className="form-grid">
             <label>
               关键词
               <input value={form.keyword} onChange={(event) => setForm({ ...form, keyword: event.target.value })} />
@@ -435,126 +574,189 @@ function App() {
                 </select>
               </label>
             ))}
+          </div>
+          <div className="check-row">
             <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={form.detail}
-                onChange={(event) => setForm({ ...form, detail: event.target.checked })}
-              />
+              <input type="checkbox" checked={form.detail} onChange={(event) => setForm({ ...form, detail: event.target.checked })} />
               抓取详情 JD
             </label>
             <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={form.summary}
-                onChange={(event) => setForm({ ...form, summary: event.target.checked })}
-              />
+              <input type="checkbox" checked={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.checked })} />
               生成市场摘要
             </label>
-            <button className="primary" disabled={busy} type="submit">开始搜索岗位</button>
-          </form>
+          </div>
+          <button className="primary full" disabled={busy} type="submit">开始搜索岗位</button>
+        </form>
 
-          <section className="card">
-            <div className="section-heading">
-              <p className="eyebrow">Selected JD</p>
-              <h2>4. 选择目标岗位</h2>
+        <section className="panel result-panel">
+          <div className="panel-title">
+            <span>Search Results</span>
+            <h2>职位列表</h2>
+          </div>
+          {!result ? (
+            <EmptyState title="还没有职位结果" description="完成 BOSS 登录后，填写左侧条件并开始搜索。" />
+          ) : (
+            <>
+              <div className="result-summary">
+                <strong>{result.total}</strong>
+                <span>个职位 · {result.keyword} · {result.city}</span>
+                <button onClick={onGoResume} type="button">去更新简历</button>
+              </div>
+              <div className="job-list">
+                {result.jobs.slice(0, 30).map((job, index) => (
+                  <button
+                    className={index === selectedJobIndex ? "job-card is-active" : "job-card"}
+                    key={`${job.job_id || job.job_link || job.title || "job"}-${index}`}
+                    onClick={() => setSelectedJobIndex(index)}
+                    type="button"
+                  >
+                    <strong>{job.title || "未命名职位"}</strong>
+                    <span>{job.salary || "-"} · {job.location || "-"}</span>
+                    <small>{job.boss_name || job.company || "未知公司"}</small>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      </section>
+
+      <section className="panel jd-preview">
+        <div className="panel-title">
+          <span>JD Preview</span>
+          <h2>当前选择的岗位 JD</h2>
+        </div>
+        <pre>{formatJobDetail(selectedJobPayload)}</pre>
+      </section>
+
+      {result?.report && (
+        <section className="panel report">
+          <div className="panel-title">
+            <span>Market Summary</span>
+            <h2>岗位市场摘要</h2>
+          </div>
+          <pre>{result.report.summaryText}</pre>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ResumePage({
+  accent,
+  busy,
+  interviewPrep,
+  matchReport,
+  resume,
+  selectedJob,
+  selectedJobPayload,
+  setAccent,
+  setResume,
+  setTemplateId,
+  templateId,
+  updateExperience,
+  updateProfile,
+  updateSkills,
+  warnings,
+  onGoSearch,
+  onOptimize
+}: {
+  accent: string;
+  busy: boolean;
+  interviewPrep: string[];
+  matchReport: Partial<MatchReport> | null;
+  resume: ResumeData;
+  selectedJob: JobRecord | null;
+  selectedJobPayload: Record<string, unknown> | null;
+  setAccent: (value: string) => void;
+  setResume: (value: ResumeData) => void;
+  setTemplateId: (value: TemplateId) => void;
+  templateId: TemplateId;
+  updateExperience: (index: number, value: ResumeExperience) => void;
+  updateProfile: <K extends keyof ResumeData["profile"]>(key: K, value: ResumeData["profile"][K]) => void;
+  updateSkills: (value: string) => void;
+  warnings: string[];
+  onGoSearch: () => void;
+  onOptimize: () => void;
+}) {
+  return (
+    <div className="page-stack">
+      <PageHero
+        eyebrow="STEP 03"
+        title="结合 JD 和模板更新简历"
+        description="先选择目标岗位，再让 AI 根据 JD 重写摘要、技能和经历要点。最后选择模板和主题色，检查事实真实性后导出 PDF。"
+      />
+
+      <section className="resume-layout">
+        <div className="left-column">
+          <section className="panel target-jd-card">
+            <div className="panel-title">
+              <span>Target JD</span>
+              <h2>目标岗位</h2>
             </div>
-            {!result ? (
-              <p className="muted">搜索完成后，这里会展示职位列表和 JD。</p>
-            ) : (
+            {selectedJobPayload ? (
               <>
-                <div className="job-list">
-                  {result.jobs.slice(0, 30).map((job, index) => (
-                    <button
-                      className={index === selectedJobIndex ? "job-card is-active" : "job-card"}
-                      key={`${job.job_id || job.job_link || job.title || "job"}-${index}`}
-                      onClick={() => setSelectedJobIndex(index)}
-                      type="button"
-                    >
-                      <strong>{job.title || "未命名职位"}</strong>
-                      <span>{job.salary || "-"} · {job.location || "-"}</span>
-                      <small>{job.boss_name || job.company || "未知公司"}</small>
-                    </button>
-                  ))}
-                </div>
-                <div className="jd-box">
-                  <h3>{selectedJob?.title || "目标岗位"}</h3>
-                  <p>{selectedJob?.salary || "-"} · {selectedJob?.location || "-"}</p>
-                  <pre>{formatJobDetail(selectedJobPayload)}</pre>
-                </div>
+                <h3>{selectedJob?.title || "目标岗位"}</h3>
+                <p>{selectedJob?.salary || "-"} · {selectedJob?.location || "-"} · {selectedJob?.boss_name || selectedJob?.company || "未知公司"}</p>
+                <pre>{formatJobDetail(selectedJobPayload)}</pre>
+                <button className="primary full" disabled={busy} onClick={onOptimize} type="button">
+                  根据所选 JD AI 润色
+                </button>
               </>
+            ) : (
+              <EmptyState title="还没有选择 JD" description="请先到第二页搜索职位并选择目标岗位。">
+                <button onClick={onGoSearch} type="button">去搜索职位</button>
+              </EmptyState>
             )}
           </section>
-        </section>
 
-        {result?.report && (
-          <section className="card report">
-            <div className="section-heading">
-              <p className="eyebrow">Market Summary</p>
-              <h2>岗位市场摘要</h2>
+          <section className="panel">
+            <div className="panel-title">
+              <span>Template</span>
+              <h2>选择简历模板</h2>
             </div>
-            <pre>{result.report.summaryText}</pre>
+            <div className="template-grid">
+              {templates.map((template) => (
+                <button
+                  className={templateId === template.id ? "template-card is-active" : "template-card"}
+                  key={template.id}
+                  onClick={() => {
+                    setTemplateId(template.id);
+                    setAccent(template.accent);
+                  }}
+                  type="button"
+                >
+                  <strong>{template.name}</strong>
+                  <span>{template.description}</span>
+                </button>
+              ))}
+            </div>
+            <label className="color-field">
+              主题色
+              <input type="color" value={accent} onChange={(event) => setAccent(event.target.value)} />
+            </label>
           </section>
-        )}
 
-        <section className="grid two resume-workbench">
-          <section className="card resume-editor">
-            <div className="section-heading">
-              <p className="eyebrow">Resume Editor</p>
-              <h2>5. 简历资料</h2>
+          <section className="panel resume-editor">
+            <div className="panel-title">
+              <span>Resume Data</span>
+              <h2>简历内容</h2>
             </div>
             <div className="form-grid">
-              <label>
-                姓名
-                <input value={resume.profile.name} onChange={(event) => updateProfile("name", event.target.value)} />
-              </label>
-              <label>
-                目标岗位
-                <input value={resume.profile.role} onChange={(event) => updateProfile("role", event.target.value)} />
-              </label>
-              <label>
-                电话
-                <input value={resume.profile.phone} onChange={(event) => updateProfile("phone", event.target.value)} />
-              </label>
-              <label>
-                邮箱
-                <input value={resume.profile.email} onChange={(event) => updateProfile("email", event.target.value)} />
-              </label>
+              <label>姓名<input value={resume.profile.name} onChange={(event) => updateProfile("name", event.target.value)} /></label>
+              <label>目标岗位<input value={resume.profile.role} onChange={(event) => updateProfile("role", event.target.value)} /></label>
+              <label>电话<input value={resume.profile.phone} onChange={(event) => updateProfile("phone", event.target.value)} /></label>
+              <label>邮箱<input value={resume.profile.email} onChange={(event) => updateProfile("email", event.target.value)} /></label>
             </div>
-            <label>
-              个人简介
-              <textarea value={resume.profile.summary} onChange={(event) => updateProfile("summary", event.target.value)} rows={5} />
-            </label>
-            <label>
-              技能关键词
-              <textarea value={resume.skills.join("、")} onChange={(event) => updateSkills(event.target.value)} rows={3} />
-            </label>
-
+            <label>个人简介<textarea value={resume.profile.summary} onChange={(event) => updateProfile("summary", event.target.value)} rows={5} /></label>
+            <label>技能关键词<textarea value={resume.skills.join("、")} onChange={(event) => updateSkills(event.target.value)} rows={3} /></label>
             <div className="experience-editor">
               {resume.experiences.map((experience, index) => (
                 <details key={`${experience.company}-${index}`} open={index === 0}>
                   <summary>{experience.company} · {experience.title}</summary>
-                  <label>
-                    公司
-                    <input
-                      value={experience.company}
-                      onChange={(event) => updateExperience(index, { ...experience, company: event.target.value })}
-                    />
-                  </label>
-                  <label>
-                    职位
-                    <input
-                      value={experience.title}
-                      onChange={(event) => updateExperience(index, { ...experience, title: event.target.value })}
-                    />
-                  </label>
-                  <label>
-                    时间
-                    <input
-                      value={experience.period}
-                      onChange={(event) => updateExperience(index, { ...experience, period: event.target.value })}
-                    />
-                  </label>
+                  <label>公司<input value={experience.company} onChange={(event) => updateExperience(index, { ...experience, company: event.target.value })} /></label>
+                  <label>职位<input value={experience.title} onChange={(event) => updateExperience(index, { ...experience, title: event.target.value })} /></label>
+                  <label>时间<input value={experience.period} onChange={(event) => updateExperience(index, { ...experience, period: event.target.value })} /></label>
                   <label>
                     经历要点
                     <textarea
@@ -566,64 +768,95 @@ function App() {
                 </details>
               ))}
             </div>
-
-            <div className="button-row">
-              <button className="primary" disabled={busy || !selectedJobPayload} onClick={handleOptimizeResume} type="button">
-                根据所选 JD AI 润色
-              </button>
-              <button onClick={() => setResume(defaultResume)} type="button">恢复示例</button>
-            </div>
-
-            {(matchReport || interviewPrep.length > 0 || warnings.length > 0) && (
-              <section className="ai-report">
-                <h3>AI 匹配分析</h3>
-                {matchReport && (
-                  <div className="score-card">
-                    <strong>{matchReport.score ?? "-"}</strong>
-                    <span>匹配度</span>
-                  </div>
-                )}
-                <ReportList title="优势" items={matchReport?.strengths || []} />
-                <ReportList title="缺口" items={matchReport?.gaps || []} />
-                <ReportList title="关键词" items={matchReport?.keywords || []} />
-                <ReportList title="面试准备" items={interviewPrep} />
-                <ReportList title="风险提示" items={warnings} />
-              </section>
-            )}
+            <button onClick={() => setResume(defaultResume)} type="button">恢复示例简历</button>
           </section>
 
-          <section className="preview-panel">
-            <div className="preview-toolbar">
-              <div>
-                <p className="eyebrow">Resume Preview</p>
-                <h2>6. 模板预览与导出</h2>
+          {(matchReport || interviewPrep.length > 0 || warnings.length > 0) && (
+            <section className="panel ai-report">
+              <div className="panel-title">
+                <span>AI Review</span>
+                <h2>匹配分析</h2>
               </div>
-              <div className="toolbar-actions">
-                <select value={templateId} onChange={(event) => setTemplateId(event.target.value as TemplateId)}>
-                  {templates.map((template) => (
-                    <option key={template.id} value={template.id}>{template.name}</option>
-                  ))}
-                </select>
-                <input
-                  aria-label="主题色"
-                  type="color"
-                  value={accent}
-                  onChange={(event) => setAccent(event.target.value)}
-                />
-                <button className="primary" onClick={() => window.print()} type="button">导出 PDF</button>
-              </div>
+              {matchReport && (
+                <div className="score-card">
+                  <strong>{matchReport.score ?? "-"}</strong>
+                  <span>匹配度</span>
+                </div>
+              )}
+              <ReportList title="优势" items={matchReport?.strengths || []} />
+              <ReportList title="缺口" items={matchReport?.gaps || []} />
+              <ReportList title="关键词" items={matchReport?.keywords || []} />
+              <ReportList title="面试准备" items={interviewPrep} />
+              <ReportList title="风险提示" items={warnings} />
+            </section>
+          )}
+        </div>
+
+        <section className="preview-panel">
+          <div className="preview-header">
+            <div>
+              <span>Live Preview</span>
+              <h2>简历预览</h2>
             </div>
-            <div className="resume-stage">
-              <ResumePreview
-                accent={accent || activeTemplate.accent}
-                resume={resume}
-                templateId={templateId}
-              />
-            </div>
-          </section>
+            <button className="primary" onClick={() => window.print()} type="button">导出 PDF</button>
+          </div>
+          <div className="resume-stage">
+            <ResumePreview accent={accent} resume={resume} templateId={templateId} />
+          </div>
         </section>
       </section>
-    </main>
+    </div>
+  );
+}
+
+function PageHero({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {
+  return (
+    <header className="page-hero">
+      <p>{eyebrow}</p>
+      <h1>{title}</h1>
+      <span>{description}</span>
+    </header>
+  );
+}
+
+function RequirementCard({ title, status, description }: { title: string; status: string; description: string }) {
+  return (
+    <article className="requirement-card">
+      <div>
+        <strong>{title}</strong>
+        <span>{description}</span>
+      </div>
+      <em>{status}</em>
+    </article>
+  );
+}
+
+function StatusCard({ title, value, tone }: { title: string; value: string; tone: "idle" | "ok" | "warn" }) {
+  return (
+    <article className={`status-card tone-${tone}`}>
+      <span>{title}</span>
+      <strong>{value}</strong>
+    </article>
+  );
+}
+
+function EmptyState({ title, description, children }: { title: string; description: string; children?: React.ReactNode }) {
+  return (
+    <div className="empty-state">
+      <strong>{title}</strong>
+      <p>{description}</p>
+      {children}
+    </div>
+  );
+}
+
+function ReportList({ title, items }: { title: string; items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <div className="report-list">
+      <h4>{title}</h4>
+      <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
+    </div>
   );
 }
 
@@ -650,10 +883,7 @@ function findDetailForJob(job: JobRecord, details: unknown[]): Record<string, un
 }
 
 function mergeJobAndDetail(job: JobRecord, detail: Record<string, unknown> | null): Record<string, unknown> {
-  return {
-    ...job,
-    ...(detail || {})
-  };
+  return { ...job, ...(detail || {}) };
 }
 
 function formatJobDetail(job: Record<string, unknown> | null): string {
@@ -672,33 +902,29 @@ function formatJobDetail(job: Record<string, unknown> | null): string {
 
 function normalizeExperiences(value: unknown, fallback: ResumeExperience[]): ResumeExperience[] {
   if (!Array.isArray(value)) return fallback;
-  const normalized = value.filter(isRecord).map((item) => ({
-    company: stringValue(item.company),
-    title: stringValue(item.title),
-    period: stringValue(item.period),
-    bullets: listValue(item.bullets)
-  })).filter((item) => item.company || item.title || item.bullets.length);
+  const normalized = value
+    .filter(isRecord)
+    .map((item) => ({
+      company: stringValue(item.company),
+      title: stringValue(item.title),
+      period: stringValue(item.period),
+      bullets: listValue(item.bullets)
+    }))
+    .filter((item) => item.company || item.title || item.bullets.length);
   return normalized.length ? normalized : fallback;
 }
 
 function normalizeProjects(value: unknown, fallback: ResumeProject[]): ResumeProject[] {
   if (!Array.isArray(value)) return fallback;
-  const normalized = value.filter(isRecord).map((item) => ({
-    name: stringValue(item.name),
-    role: stringValue(item.role),
-    bullets: listValue(item.bullets)
-  })).filter((item) => item.name || item.role || item.bullets.length);
+  const normalized = value
+    .filter(isRecord)
+    .map((item) => ({
+      name: stringValue(item.name),
+      role: stringValue(item.role),
+      bullets: listValue(item.bullets)
+    }))
+    .filter((item) => item.name || item.role || item.bullets.length);
   return normalized.length ? normalized : fallback;
-}
-
-function ReportList({ title, items }: { title: string; items: string[] }) {
-  if (!items.length) return null;
-  return (
-    <div>
-      <h4>{title}</h4>
-      <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
-    </div>
-  );
 }
 
 function ResumePreview({ resume, templateId, accent }: { resume: ResumeData; templateId: TemplateId; accent: string }) {
@@ -722,9 +948,7 @@ function ResumePreview({ resume, templateId, accent }: { resume: ResumeData; tem
             <ul className="tag-list">{resume.skills.map((skill) => <li key={skill}>{skill}</li>)}</ul>
           </ResumeSideSection>
         </aside>
-        <section className="split-content">
-          <ResumeMainContent resume={resume} />
-        </section>
+        <section className="split-content"><ResumeMainContent resume={resume} /></section>
       </article>
     );
   }
@@ -748,9 +972,7 @@ function ResumePreview({ resume, templateId, accent }: { resume: ResumeData; tem
       </section>
       <section className="resume-section">
         <h2 className="resume-section-title">能力关键词</h2>
-        <div className="skill-grid">
-          {resume.skills.slice(0, 12).map((skill) => <span key={skill}>{skill}</span>)}
-        </div>
+        <div className="skill-grid">{resume.skills.slice(0, 12).map((skill) => <span key={skill}>{skill}</span>)}</div>
       </section>
       <ResumeMainContent resume={resume} />
     </article>
@@ -772,36 +994,19 @@ function ResumeMainContent({ resume }: { resume: ResumeData }) {
       <section className="resume-section">
         <h2 className="resume-section-title">工作经历</h2>
         {resume.experiences.map((experience, index) => (
-          <ResumeEntry
-            key={`${experience.company}-${index}`}
-            title={experience.company}
-            subtitle={experience.title}
-            period={experience.period}
-            bullets={experience.bullets}
-          />
+          <ResumeEntry key={`${experience.company}-${index}`} title={experience.company} subtitle={experience.title} period={experience.period} bullets={experience.bullets} />
         ))}
       </section>
       <section className="resume-section">
         <h2 className="resume-section-title">项目经历</h2>
         {resume.projects.map((project, index) => (
-          <ResumeEntry
-            key={`${project.name}-${index}`}
-            title={project.name}
-            subtitle={project.role}
-            bullets={project.bullets}
-          />
+          <ResumeEntry key={`${project.name}-${index}`} title={project.name} subtitle={project.role} bullets={project.bullets} />
         ))}
       </section>
       <section className="resume-section">
         <h2 className="resume-section-title">教育背景</h2>
         {resume.education.map((item, index) => (
-          <ResumeEntry
-            key={`${item.school}-${index}`}
-            title={item.school}
-            subtitle={item.major}
-            period={item.period}
-            bullets={item.bullets}
-          />
+          <ResumeEntry key={`${item.school}-${index}`} title={item.school} subtitle={item.major} period={item.period} bullets={item.bullets} />
         ))}
       </section>
     </>
